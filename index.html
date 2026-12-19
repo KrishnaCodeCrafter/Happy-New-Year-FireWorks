@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Happy New Year, in code</title>
+<meta name="description" content="A hacker terminal types firework code, then real physics fireworks spell 2027. Send a personal New Year link to someone.">
+
+<!--
+  Link previews (WhatsApp, Telegram, X). Replace YOUR-USERNAME / repo name after you know the final URL.
+  Image URLs must be absolute. og-image.jpg is made by opening /#shot on the local server (see README).
+-->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Happy New Year, in code">
+<meta property="og:url" content="https://YOUR-USERNAME.github.io/newyear-2027/">
+<meta property="og:title" content="Happy New Year, in code">
+<meta property="og:description" content="A terminal types the code, then fireworks spell 2027. Make yours in 10 seconds.">
+<meta property="og:image" content="https://YOUR-USERNAME.github.io/newyear-2027/og-image.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fireworks over a night skyline above the words HAPPY NEW YEAR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Happy New Year, in code">
+<meta name="twitter:description" content="A terminal types the code, then fireworks spell 2027. Make yours in 10 seconds.">
+<meta name="twitter:image" content="https://YOUR-USERNAME.github.io/newyear-2027/og-image.jpg">
+<meta name="twitter:image:alt" content="Fireworks over a night skyline above the words HAPPY NEW YEAR">
+<meta name="theme-color" content="#000000">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%86%3C/text%3E%3C/svg%3E">
+<!-- The one typeface: Space Mono, self-hosted (css/fonts.css, fonts/). Swap the family in css/fonts.css, css/styles.css (--mono) and js/show.js (MONO) to try another. -->
+<link rel="preload" href="fonts/space-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/space-mono-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css?v=7">
+<link rel="stylesheet" href="css/styles.css?v=7">
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="cv" width="1080" height="1920"></canvas>
+  <canvas id="ov" role="img" aria-label="A hacker terminal types firework code, then fireworks spell 2027"></canvas>
+</div></div>
+<button id="replay">Replay</button>
+<div id="maker"></div>
+<button id="pill">Make yours</button>
+<!-- announces the finished greeting (with the name) to screen readers when the show ends; js/ui.js fills it -->
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+<!-- boot state: shown until js/ui.js builds the real Launch card, so there is never an empty black frame -->
+<div id="launch"><div class="lc"><p class="boot">Loading<span class="cur" aria-hidden="true"></span></p></div></div>
+
+<noscript><p style="color:#fff;font:18px system-ui;padding:40px;position:fixed;inset:0;z-index:20;background:#000">This page needs JavaScript to run the fireworks.</p></noscript>
+
+<!--
+  Scripts are plain (non-module) files that share globals, so they must load in this order.
+  engine.js is fetched as TEXT first: the page types it out on screen and then runs it.
+  The font is awaited too (at most 2.5 s) so the canvas never draws the message in a fallback face.
+-->
+<script>
+(async () => {
+  const V = '?v=7';
+  const fonts = Promise.race([
+    Promise.all([
+      document.fonts.load('700 24px "Space Mono"', 'HAPPY NEW YEAR 2027'),
+      document.fonts.load('400 16px "Space Mono"', 'Launch 2027')
+    ]),
+    new Promise(ok => setTimeout(ok, 2500))
+  ]).catch(() => {});
+  const [src] = await Promise.all([
+    fetch('js/engine.js' + V).then(r => {
+      if (!r.ok) throw new Error('engine.js did not load');
+      return r.text();
+    }),
+    fonts
+  ]);
+  window.ENGINE_SRC = src;
+  for (const f of ['camera', 'show', 'audio', 'ui']) {
+    await new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = 'js/' + f + '.js' + V;
+      s.onload = ok;
+      s.onerror = () => no(new Error(f + '.js did not load'));
+      document.body.appendChild(s);
+    });
+  }
+})().catch(e => {
+  document.body.innerHTML = '<p style="color:#fff;font:18px system-ui;padding:40px"></p>';
+  document.body.firstChild.textContent = 'Could not start: ' + e.message + '. Open this page from a web server (not file://).';
+  console.error(e);
+});
+</script>
+</body>
+</html>

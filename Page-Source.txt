@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Happy New Year, in code</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #wrap{position:fixed;inset:0;overflow:hidden;touch-action:none}
+  #stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;transform-origin:50% 50%;background:#000;overflow:hidden}
+  canvas{position:absolute;inset:0;width:1080px;height:1920px}
+  #replay{position:fixed;right:14px;top:14px;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(10,11,15,.6);color:#e9e9ee;font:500 13px system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  body.rec #replay{display:none}
+  #maker{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);width:min(440px,calc(100% - 16px));box-sizing:border-box;padding:14px 14px 12px;border-radius:20px;
+    background:#0e0f13;border:1px solid rgba(255,255,255,.09);font:14px/1.3 system-ui,-apple-system,sans-serif;color:#ececf1;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  #maker .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  #maker .hd b{font-weight:600;font-size:15px;letter-spacing:-.01em}
+  #maker .x{border:0;background:none;color:#8b8b96;font:500 13px system-ui;cursor:pointer;padding:4px 2px}
+  #maker input,#maker select{min-width:0;height:42px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:#16171c;color:#fff;font:16px system-ui;box-sizing:border-box;outline:none}
+  #maker input:focus,#maker select:focus{border-color:rgba(255,255,255,.35)}
+  #maker input{flex:1}
+  #maker select{flex:1;font-size:15px;-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#8b8b96 50%),linear-gradient(135deg,#8b8b96 50%,transparent 50%);background-position:calc(100% - 17px) 19px,calc(100% - 12px) 19px;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px}
+  #maker .row{display:flex;gap:8px;align-items:center;margin-top:8px}
+  #maker .lbl{font-size:12px;color:#8b8b96;width:44px;flex:none}
+  #maker .sws{display:flex;gap:7px;flex:none}
+  #maker .sw{width:24px;height:24px;border-radius:50%;border:0;cursor:pointer;padding:0;flex:none;outline:2px solid transparent;outline-offset:2px}
+  #maker .sw.on{outline-color:#fff}
+  #maker .chips{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+  #maker .chip{height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:transparent;color:#c9c9d1;font:500 13px system-ui;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  #maker .chip.on{background:#ececf1;color:#0e0f13;border-color:#ececf1}
+  #maker .btn{height:44px;display:flex;align-items:center;justify-content:center;padding:0 14px;border-radius:12px;border:0;background:#ececf1;color:#0e0f13;font:600 15px system-ui;cursor:pointer;text-decoration:none;white-space:nowrap;box-sizing:border-box}
+  #maker .ghost{background:transparent;color:#ececf1;border:1px solid rgba(255,255,255,.16)}
+  #maker .row>.btn{flex:1}
+  #maker .btn:disabled{opacity:.5}
+  #maker .url{margin-top:10px;padding:9px 11px;border-radius:10px;background:#16171c;font:12px ui-monospace,Menlo,monospace;color:#a9a9b3;word-break:break-all}
+  #maker .note{margin-top:9px;font-size:12px;color:#8b8b96}
+  #maker .note.err{color:#ff8a8a}
+  #maker .bar2{height:4px;border-radius:4px;background:#1d1e24;overflow:hidden;margin-top:8px}
+  #maker .bar2 i{display:block;height:100%;width:0;background:#ececf1;transition:width .2s}
+  #pill{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:none;padding:12px 20px;border-radius:999px;border:0;background:#ececf1;color:#0e0f13;font:600 15px system-ui;cursor:pointer}
+  #maker.min{display:none}#maker.min+#pill{display:block}
+  body.rec #maker,body.rec #pill{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="cv" width="1080" height="1920"></canvas>
+  <canvas id="ov" role="img" aria-label="A hacker terminal types firework code, then fireworks spell 2027"></canvas>
+</div></div>
+<button id="replay">Replay</button>
+<div id="maker"></div>
+<button id="pill">Make yours</button>
+
+<!-- The physics on screen IS the physics that runs: this text is typed out, then executed. -->
+<script type="text/plain" id="engine">// fireworks.js : a real firework show, from physics
+const W = 1080, H = 1920, GROUND = 1500;
+const G = 150;                        // gravity, px / s^2
+
+// real fireworks get their colour from metal salts
+const SALT = {
+  strontium: [1.00, 0.13, 0.08],      // red
+  barium:    [0.22, 1.00, 0.28],      // green
+  copper:    [0.20, 0.38, 1.00],      // blue
+  sodium:    [1.00, 0.66, 0.14],      // yellow
+  calcium:   [1.00, 0.34, 0.05],      // orange
+  charcoal:  [1.00, 0.46, 0.12],      // gold willow
+  aqua:      [0.08, 0.85, 0.80],      // copper + barium
+  titanium:  [1.00, 0.92, 0.80]       // white sparks
+};
+
+// n stars, k air drag, life in seconds, gap between embers
+const TYPE = {
+  peony:  { n: 460, k: 2.5, life: 2.0, gap: 0 },
+  chrys:  { n: 320, k: 2.1, life: 2.4, gap: 0.03, glow: 0.30 },
+  willow: { n: 260, k: 1.35, life: 4.0, gap: 0.04, glow: 0.75 },
+  ring:   { n: 64,  k: 2.4, life: 1.8, gap: 0 },
+  digit:  { n: 0,   k: 3.0, life: 4.6, gap: 0 }
+};
+
+// seeded random, so every show is the same
+let seed = 2027;
+const rand = () => {
+  let z = seed = (seed + 0x6D2B79F5) | 0;
+  z = Math.imul(z ^ z >>> 15, z | 1);
+  z ^= z + Math.imul(z ^ z >>> 7, z | 61);
+  return ((z ^ z >>> 14) >>> 0) / 4294967296;
+};
+const noise = (a, b) => {
+  const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+// gravity pulls, air slows: solved exactly, no frame steps
+function at(s, v, k, t) {
+  const e = (1 - Math.exp(-k * t)) / k, fall = G / k;
+  return [s.x + v[0] * e, s.y + (v[1] - fall) * e + fall * t];
+}
+
+// light the fuse: stars leave the centre in every direction
+function shell(time, x, y, R, type, salt, salt2, shape) {
+  const T = TYPE[type], v = [], tilt = rand() * 3;
+  for (let i = 0; i < T.n; i++) {
+    const a = rand() * 6.283, z = rand() * 2 - 1;
+    const r = Math.sqrt(1 - z * z), p = R * T.k * (0.9 + 0.1 * rand());
+    if (type === "ring") {
+      const c = i / T.n * 6.283;
+      const u = Math.cos(c), w = Math.sin(c) * 0.45;
+      v.push([(u * Math.cos(tilt) - w * Math.sin(tilt)) * R * T.k,
+              (u * Math.sin(tilt) + w * Math.cos(tilt)) * R * T.k]);
+    } else v.push([Math.cos(a) * r * p, Math.sin(a) * r * p]);
+  }
+  // a star stops at v / k, so aim it at the shape we want
+  for (const [dx, dy] of shape || []) v.push([dx * T.k, dy * T.k]);
+  const rise = 1.1 + (GROUND - y) / 2600;
+  return { x, y, R, T, type, v, rise, boom: time, up: time - rise,
+           from: x + (rand() - 0.5) * 160,
+           c1: SALT[salt], c2: SALT[salt2 || salt] };
+}
+
+// the rocket going up, slower and slower
+function rocket(s, t) {
+  const p = 1 - (1 - t / s.rise) ** 2;
+  return [s.from + (s.x - s.from) * p, GROUND + (s.y - GROUND) * p];
+}
+
+function draw(shells, t, dot) {
+  shells.forEach((s, id) => {
+    const up = t - s.up, b = t - s.boom, { k, life, gap, glow } = s.T;
+    if (up < 0) return;
+    for (let a = 0; a < 0.5; a += 0.02) {       // rocket tail
+      if (up - a < 0 || up - a > s.rise) continue;
+      const [x, y] = rocket(s, up - a);
+      const j = Math.floor((up - a) / 0.02);
+      dot(x + (noise(j, id) - 0.5) * 14 * a * 6, y + a * 50, x, y,
+          SALT.charcoal, 1.6 * Math.exp(-a * 8) * noise(j, 3), 2.2);
+    }
+    if (b < 0) return;
+    s.v.forEach((v, i) => {
+      const burn = life * (0.78 + 0.22 * noise(i, id));
+      if (b < burn) {                           // the burning star
+        const [x, y] = at(s, v, k, b), q = b / burn;
+        const [px, py] = at(s, v, k, Math.max(0, b - 0.15));
+        const m = Math.min(1, Math.max(0, q * 3 - 1.1));
+        const hot = Math.exp(-b * 9);           // white-hot at first
+        const c = s.c1.map((n, j) => n + (s.c2[j] - n) * m + hot);
+        const die = q < 0.7 ? 1
+          : noise(i, Math.floor(t * 24)) * (1 - q) / 0.3;
+        dot(px, py, x, y, c,
+          (2.6 + 3.5 * hot) * die * (q > 0.55 && noise(i, Math.floor(t * 30)) > 0.6 ? 2.2 : 1), 2.2 - q * 0.9, s.type);
+      }
+      if (!gap) return;                         // embers left behind
+      for (let j = Math.ceil(Math.max(0, b - glow * 3) / gap); ; j++) {
+        const born = j * gap, a = b - born;
+        if (a < 0 || born > burn) break;
+        const [x, y] = at(s, v, k, born), f = noise(i * 31 + j, id);
+        const ex = x + (f - 0.5) * 30 * a;
+        const ey = y + a * a * 26 * noise(j * 17 + i, id);
+        dot(ex, ey - 1, ex, ey + 1, s.c1,
+            0.9 * Math.exp(-a / glow) * (1 - 0.7 * born / burn)
+              * (0.2 + noise(i + j, Math.floor(t * 20))), 0.8 + f);
+      }
+    });
+  });
+}
+
+return { SALT, shell, draw };</script>
+
+<!-- Not shown in the panel: the camera that draws those stars with glow, smoke, city and sea. -->
+<script>
+// WebGL2 camera: HDR light, smoke, skyline, sea reflection, bloom, film tone.
+const camera = (() => {
+  const W = 1080, H = 1920, SEA = 1500, MAXF = 12;
+  const S = matchMedia('(pointer: coarse)').matches ? 2 / 3 : 1;   // phones draw 720x1280, same size as the video
+  const cvs = document.getElementById('cv'); cvs.width = W * S; cvs.height = H * S;
+  const gl = cvs.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+  if (!gl || !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
+    document.body.innerHTML = '<p style="color:#fff;font:18px system-ui;padding:40px">This browser cannot draw HDR WebGL2.</p>';
+    throw new Error('WebGL2 half float targets are not available');
+  }
+  const QUAD = `#version 300 es
+  out vec2 uv; void main(){ uv=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(uv*2.-1.,0,1); }`;
+  const HEAD = `#version 300 es
+  precision highp float; out vec4 o;
+  float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+  float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+  float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+7.1; a*=.5; } return s; }
+  `;
+  function prog(vs, fs) {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, HEAD + fs]]) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const loc = {};
+    return { p, u: k => loc[k] ?? (loc[k] = gl.getUniformLocation(p, k)) };
+  }
+
+  // every star or ember is a soft capsule from a to b
+  const pDot = prog(`#version 300 es
+  layout(location=0) in vec4 seg; layout(location=1) in vec4 col;
+  out vec2 q; out vec3 c; flat out float L; flat out float r;
+  void main(){
+    vec2 d=seg.zw-seg.xy; L=length(d); vec2 x=L>.001?d/L:vec2(1,0), y=vec2(-x.y,x.x);
+    r=col.w; float R=r*2.6; vec2 k=vec2(gl_VertexID&1, gl_VertexID>>1);
+    q=vec2(mix(-R,L+R,k.x), mix(-R,R,k.y)); c=col.rgb;
+    vec2 p=seg.xy+x*q.x+y*q.y;
+    gl_Position=vec4(p.x/${W}.*2.-1., 1.-p.y/${H}.*2.,0,1);
+  }`, `in vec2 q; in vec3 c; flat in float L; flat in float r;
+  void main(){ float u=L>3.?clamp(q.x/L,0.,1.):1.; float d=length(vec2(q.x-clamp(q.x,0.,L),q.y))/(r*mix(.35,1.,u)); o=vec4(c*exp(-d*d*1.1)*mix(.03,1.,u*u*u),1); }`);
+
+  // our own rain alphabet: Hindi letters and digits mixed with code symbols
+  const ABC = [...'०१२३४५६७८९अकगचजतदनपमयरलवसह0123456789{}[]<>()=+*/;:$#&%!?xyzRT~^'].slice(0, 64);
+  const atlas = gl.createTexture();
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 46px Menlo, Consolas, "Kohinoor Devanagari", "Noto Sans Devanagari", "Nirmala UI", monospace';
+    ABC.forEach((ch, i) => g.fillText(ch, (i % 8) * 64 + 32, (i >> 3) * 64 + 34));
+    gl.bindTexture(gl.TEXTURE_2D, atlas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  }
+  const FLASH = `uniform vec4 fp[${MAXF}]; uniform vec3 fc[${MAXF}];`;
+  const pSky = prog(QUAD, FLASH + `in vec2 uv; uniform sampler2D abc; uniform float t, rain;
+  // one layer of falling characters; cells of size s, sped up by v
+  vec2 fall(vec2 p, float s, float v, float seed){
+    vec2 c=floor(p/vec2(s*.86,s)), f=fract(p/vec2(s*.86,s)); float k=h(vec2(c.x,seed)), T=t+40.;
+    float ph=fract(T*v*(.5+.8*k)-c.y/(26.+20.*h(vec2(c.x,seed+3.)))+k*17.);
+    float id=floor(h(c+floor(T*(1.+5.*h(c+seed)))*.37+seed)*64.);
+    vec2 g=(vec2(mod(id,8.),floor(id/8.))+f)/8.; float a=textureLod(abc,g,log2(64./s)).r;
+    return vec2(a*exp(-ph*5.5), a*smoothstep(.035,.0,ph));
+  }
+  void main(){
+    vec2 p=vec2(uv.x*${W}.,(1.-uv.y)*${H}.); float up=1.-p.y/${SEA}.;
+    vec3 c=mix(vec3(.004,.004,.004),vec3(.0008,.0008,.0008),smoothstep(0.,.7,up));
+    vec2 r1=fall(p,34.,.30,1.), r2=fall(p+9.,22.,.20,2.), r3=fall(p,15.,.13,3.);
+    vec2 r=r1*.55+r2*.35+r3*.2;
+    vec3 lit=vec3(.06,.07,.065)*rain; float m=fbm(p*.0032+vec2(t*.02,0.));
+    for(int i=0;i<${MAXF};i++){ float d=length(p-fp[i].xy)/fp[i].z; vec3 e=fc[i]*fp[i].w;
+      c+=e*(.013/(1.+d*d*3.))*(.45+m); lit+=e*.1/(1.+d*d*d*2.2); }        // fireworks light up the rain around them
+    c+=lit*r.x+(lit*.9+vec3(.16,.17,.16)*rain)*r.y;
+    o=vec4(c,1);
+  }`);
+  // a star drawn as a character, for 2027
+  const pGlyph = prog(`#version 300 es
+  layout(location=0) in vec4 seg; layout(location=1) in vec4 col; out vec2 q; out vec3 c;
+  void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1); q=(vec2(mod(seg.w,8.),floor(seg.w/8.))+k)/8.; c=col.rgb; vec2 p=seg.xy+(k-.5)*seg.z;
+    gl_Position=vec4(p.x/${W}.*2.-1.,1.-p.y/${H}.*2.,0,1); }`,
+  `in vec2 q; in vec3 c; uniform sampler2D abc; void main(){ o=vec4(c*texture(abc,q).r,1); }`);
+  // smoke hangs where the shell broke and is only visible when something lights it
+  const pSmoke = prog(`#version 300 es
+  layout(location=0) in vec4 seg; layout(location=1) in vec4 col; out vec2 q; out vec3 c; flat out float s;
+  void main(){ q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; c=col.rgb; s=col.w; vec2 p=seg.xy+q*seg.z;
+    gl_Position=vec4(p.x/${W}.*2.-1.,1.-p.y/${H}.*2.,0,1); }`,
+  `in vec2 q; in vec3 c; flat in float s; uniform float t;
+  void main(){ float f=fbm(q*1.8+s*17.+vec2(t*.05,-t*.03)); float d=1.-length(q*(.8+.5*f));
+    o=vec4(c*smoothstep(0.,.8,d)*smoothstep(.25,.85,f),1); }`);
+  // skyline in front of the fireworks, then everything mirrored in the sea
+  const pWorld = prog(QUAD, FLASH + `in vec2 uv; uniform sampler2D a, city; uniform float t;
+  vec3 scene(vec2 p){
+    vec2 v=p/vec2(${W}.,${H}.); vec3 c=texture(a,vec2(v.x,1.-v.y)).rgb; vec4 b=texture(city,v);
+    vec3 amb=vec3(.0004,.0016,.0009);
+    for(int i=0;i<${MAXF};i++){ float d=length(p-fp[i].xy)/900.; amb+=fc[i]*fp[i].w*.0065/(1.+d*d*4.); }
+    vec3 w=b.a>0.?b.rgb/b.a:vec3(0); float lit=max(w.r,max(w.g,w.b));
+    return mix(c, amb*(1.2-b.a*.4)+pow(w,vec3(2.2))*step(.1,lit)*.75, b.a);
+  }
+  void main(){
+    vec2 p=vec2(uv.x*${W}.,(1.-uv.y)*${H}.);
+    if(p.y<${SEA}.){ o=vec4(scene(p),1); return; }
+    float d=(p.y-${SEA}.)/420., z=1./(d+.045); vec3 c=vec3(0);
+    for(int i=0;i<24;i++){
+      float f=(float(i)+h(p))/24.;
+      float w1=n(vec2(p.x*.010*z*.35, z*5.+t*.8))-.5, w2=n(vec2(p.x*.05, z*16.-t*1.6))-.5;
+      vec2 r=vec2(p.x+(w1*60.+w2*10.+(f-.5)*26.)*(.15+d), ${SEA}.-(p.y-${SEA}.)*(1.9+d*1.6)*(.66+.68*f)+w2*18.*d);
+      c+=scene(clamp(r,vec2(2.),vec2(${W-2}.,${SEA-2}.)));
+    }
+    float rip=n(vec2(p.x*.018*z*.4, z*14.+t*1.3));
+    c=c/24.*mix(.75,.34,clamp(d,0.,1.))*(.55+.8*rip)+vec3(.0002,.0012,.0007);
+    // the crowd stands between us and the sea
+    vec4 b=texture(city,p/vec2(${W}.,${H}.)); vec3 w=b.a>0.?b.rgb/b.a:vec3(0); float lit=max(w.r,max(w.g,w.b));
+    o=vec4(mix(c, vec3(.0006,.0006,.0012)+pow(w,vec3(2.2))*step(.1,lit)*.6, b.a),1);
+  }`);
+  const pDown = prog(QUAD, `in vec2 uv; uniform sampler2D a; uniform vec2 px;
+  void main(){ vec3 c=texture(a,uv).rgb*.25;
+    for(int i=0;i<4;i++){ vec2 k=vec2(i&1,i>>1)*2.-1.; c+=texture(a,uv+k*px).rgb*.125+texture(a,uv+vec2(k.x*float(i>>1),k.y*float(1-(i>>1)))*px*2.).rgb*.0625; }
+    o=vec4(c,1); }`);
+  const pUp = prog(QUAD, `in vec2 uv; uniform sampler2D a; uniform vec2 px; uniform float g;
+  void main(){ vec3 c=vec3(0); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) c+=texture(a,uv+vec2(x,y)*px*1.3).rgb*float((2-abs(x))*(2-abs(y)))/16.; o=vec4(c*g,1); }`);
+  const pFilm = prog(QUAD, `in vec2 uv; uniform sampler2D a, b; uniform float t, dim;
+  vec3 aces(vec3 x){ return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.); }
+  void main(){ vec3 c=texture(a,uv).rgb+texture(b,uv).rgb*.22;
+    float l=max(c.r,max(c.g,c.b)); c=mix(c,vec3(l),smoothstep(1.2,9.,l)*.75);   // bright cores clip to white like a phone camera
+    c=pow(aces(c*1.15),vec3(1./2.2)); c*=.94+.06*sin(uv.y*${H}.*1.5708); c+=(h(uv*900.+fract(t)*7.)-.5)*.022;
+    o=vec4(c*(1.-.25*pow(length(uv-.5)*1.25,3.))*dim,1); }`);
+
+  const target = (w, h) => {
+    const tex = gl.createTexture(), fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fb, w, h };
+  };
+  const A = target(W * S, H * S), B = target(W * S, H * S);
+  const mips = Array.from({ length: 6 }, (_, i) => target(W * S >> (i + 1), H * S >> (i + 1)));
+
+  // our own made-up skyline: far layer, near layer, sea-face lamps
+  const city = gl.createTexture();
+  {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); let s = 77; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    for (const [lo, hi, w0, w1, lit] of [[110, 290, 34, 70, .16], [50, 165, 46, 110, .26]])
+      for (let x = -20; x < W;) {
+        const w = w0 + r() * (w1 - w0), h = lo + (hi - lo) * r() ** 1.8, y = SEA - h;
+        g.fillStyle = '#020204'; g.fillRect(x, y, w + 1, h);
+        if (r() > .6) g.fillRect(x + w * .25, y - 14, w * .5, 15);
+        if (h > 200) { g.fillRect(x + w / 2 - 1, y - 46, 3, 46); g.fillStyle = '#ff2020'; g.fillRect(x + w / 2 - 2, y - 48, 4, 4); }
+        for (let wy = y + 9; wy < SEA - 14; wy += 10) for (let wx = x + 6; wx < x + w - 7; wx += 9)
+          if (r() < lit) { g.fillStyle = r() > .25 ? '#2bd45f' : r() > .3 ? '#b9ffd0' : '#ff2d2d'; g.globalAlpha = 1; g.fillRect(wx, wy, 4, 5); }
+        x += w + (r() > .7 ? r() * 20 : 0);
+      }
+    g.fillStyle = '#020204'; g.fillRect(0, SEA - 10, W, 10);
+    for (let x = 10; x < W; x += 30) { g.fillStyle = '#35ff74'; g.fillRect(x, SEA - 14, 5, 5); }
+    gl.bindTexture(gl.TEXTURE_2D, city);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  }
+
+  const MAX = 60000, data = new Float32Array(MAX * 8), vbo = gl.createBuffer(), vao = gl.createVertexArray(), none = gl.createVertexArray();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+  for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
+  let count = 0;
+  const push = (a, b, c, d, e, f, g, h) => { if (count < MAX) data.set([a, b, c, d, e, f, g, h], count++ * 8); };
+  const flush = () => {
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, count * 8));
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count); gl.bindVertexArray(none); count = 0;
+  };
+  const to = (T, pr) => { gl.bindFramebuffer(gl.FRAMEBUFFER, T ? T.fb : null); gl.viewport(0, 0, T ? T.w : cvs.width, T ? T.h : cvs.height); gl.useProgram(pr.p); };
+  const tex = (pr, name, unit, tx) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tx); gl.uniform1i(pr.u(name), unit); };
+  const tri = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const fp = new Float32Array(MAXF * 4), fc = new Float32Array(MAXF * 3);
+
+  return (shells, t, draw) => {
+    // light each shell throws on sky, smoke, buildings
+    const live = shells.map(s => ({ s, b: t - s.boom })).filter(f => f.b >= 0 && f.b < f.s.T.life + 1)
+      .map(f => ({ ...f, i: (1.1 * Math.exp(-f.b * 7) + Math.exp(-f.b * 2.2 / f.s.T.life) * (1 - f.b / (f.s.T.life + 1))) * f.s.R / 300 }))
+      .sort((a, b) => b.i - a.i).slice(0, MAXF);
+    fp.fill(0); fc.fill(0);
+    for (let i = 0; i < MAXF; i++) fp[i * 4 + 2] = 1;
+    live.forEach((f, i) => { fp.set([f.s.x, f.s.y, f.s.R * 1.3, f.i], i * 4); fc.set(f.s.c1, i * 3); });
+    const flashes = pr => { gl.uniform4fv(pr.u('fp'), fp); gl.uniform3fv(pr.u('fc'), fc); };
+
+    gl.bindVertexArray(none); gl.disable(gl.BLEND);
+    to(A, pSky); flashes(pSky); gl.uniform1f(pSky.u('rain'), t < 0 ? 0.22 : 0.05 + 0.17 * Math.exp(-t * 1.3)); tex(pSky, 'abc', 0, atlas); gl.uniform1f(pSky.u('t'), t); tri();
+
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(pSmoke.p); gl.uniform1f(pSmoke.u('t'), t);
+    shells.forEach((s, id) => {
+      const b = t - s.boom; if (b < 0.15 || b > 9) return;
+      const dens = Math.min(1, b * 1.2) * Math.exp(-b * 0.28) * 0.05;
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4 + id, r = s.R * 0.62 * Math.sqrt(i / 9) * (1 + b * 0.07);
+        const x = s.x + Math.cos(a) * r + b * 16, y = s.y + Math.sin(a) * r * 0.9 + b * 5;
+        const c = [0.006, 0.006, 0.008];
+        for (const f of live) { const d = Math.hypot(x - f.s.x, y - f.s.y) / (f.s.R * 1.2); for (let k = 0; k < 3; k++) c[k] += (f.s.c1[k] * 0.8 + 0.2) * f.i / (1 + d * d * 2.5); }
+        push(x, y, s.R * (0.5 + b * 0.05), 0, c[0] * dens, c[1] * dens, c[2] * dens, (id * 9 + i) % 50);
+      }
+    });
+    if (count) flush();
+
+    gl.useProgram(pDot.p);
+    const chars = [];
+    draw(shells, t, (x0, y0, x1, y1, c, i, r, type) => {
+      if (i <= 0.004) return;
+      if (type === 'digit') chars.push([x1, y1, 23, Math.floor(Math.abs(Math.sin(chars.length * 91.7 + Math.floor(t * 5 + chars.length * 0.37) * 3.1)) * 63.9), c[0] * i, c[1] * i, c[2] * i, 0]);
+      else push(x0, y0, x1, y1, c[0] * i, c[1] * i, c[2] * i, r);
+    });
+    if (count) flush();
+    if (chars.length) { gl.useProgram(pGlyph.p); tex(pGlyph, 'abc', 0, atlas); chars.forEach(a => push(...a)); flush(); }
+
+    gl.disable(gl.BLEND);
+    to(B, pWorld); tex(pWorld, 'a', 0, A.tex); tex(pWorld, 'city', 1, city); flashes(pWorld); gl.uniform1f(pWorld.u('t'), t); tri();
+
+    let from = B;
+    for (const m of mips) { to(m, pDown); tex(pDown, 'a', 0, from.tex); gl.uniform2f(pDown.u('px'), 1 / from.w, 1 / from.h); tri(); from = m; }
+    gl.enable(gl.BLEND);
+    for (let i = mips.length - 1; i > 0; i--) { to(mips[i - 1], pUp); tex(pUp, 'a', 0, mips[i].tex); gl.uniform2f(pUp.u('px'), 1 / mips[i].w, 1 / mips[i].h); gl.uniform1f(pUp.u('g'), 0.8); tri(); }
+    gl.disable(gl.BLEND);
+
+    to(null, pFilm); tex(pFilm, 'a', 0, B.tex); tex(pFilm, 'b', 1, mips[0].tex);
+    gl.uniform1f(pFilm.u('t'), Math.abs(t)); gl.uniform1f(pFilm.u('dim'), 1); tri();
+  };
+})();
+</script>
+
+<script>
+const NAME = "";   // to make your own copy: write a name between the quotes
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const clean = s => (s || '').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').trim().slice(0, 16);
+if (location.hash.includes('rec') || NAME) document.body.classList.add('rec');
+const SRC = $('engine').textContent;
+const { SALT, shell, draw } = new Function(SRC)();
+
+// ---- options: firework colours and message ----
+// set: salts for each shell in turn, digit: salts of 2027, ui: message and name colour, sw: button
+const THEMES = {
+  matrix:  { set: [['barium', 'titanium'], ['charcoal'], ['strontium', 'titanium'], ['aqua', 'barium'], ['titanium', 'barium'], ['charcoal', 'strontium'], ['barium'], ['strontium', 'charcoal']], digit: ['titanium', 'barium'], ui: ['#ffffff', '#ffc83d'], sw: '#0c2,#9fb' },
+  red:     { set: [['strontium'], ['titanium', 'strontium'], ['strontium'], ['charcoal']], digit: ['titanium', 'strontium'], ui: ['#ff5a50', '#ffffff'], sw: '#f22,#700' },
+  tiranga: { set: [['calcium'], ['titanium'], ['barium']], digit: null, ui: ['#ffffff', '#ff9933'], sw: '#f93 30%,#fff 45%,#fff 55%,#193 70%' },
+  real:    { set: [['charcoal'], ['strontium', 'titanium'], ['barium'], ['aqua', 'titanium'], ['calcium', 'sodium'], ['sodium'], ['sodium', 'strontium'], ['strontium'], ['charcoal'], ['barium', 'sodium'], ['aqua']], digit: ['titanium', 'sodium'], ui: ['#ffffff', '#ffd84d'], sw: '#f43,#fb2,#3d6,#2cc' },
+};
+// two lines: what is said, and to whom
+const MSGS = [
+  { k: 'hny',     short: 'Happy New Year',    full: n => ['Happy New Year', n] },
+  { k: 'mubarak', short: 'Naya saal mubarak', full: n => ['Naya saal mubarak', n] },
+  { k: 'love',    short: 'I love you',        full: n => ['Happy 2027', n ? 'I love you ' + n : 'I love you'] },
+  { k: 'cheers',  short: 'Cheers to 2027',    full: n => ['Cheers to 2027', n] },
+];
+const cap = n => n ? n[0].toUpperCase() + n.slice(1) : '';
+const opt = {
+  name: cap(clean(params.get('t') || NAME)),
+  c: Object.hasOwn(THEMES, params.get('c')) ? params.get('c') : 'matrix',
+  m: Math.max(0, MSGS.findIndex(x => x.k === params.get('m'))),
+};
+
+// glyph -> points around its centre, the stars of a pattern shell
+function glyph(ch, size, gap) {
+  const c = document.createElement('canvas'); c.width = c.height = 600;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.font = '700 ' + size + 'px "Avenir Next","Helvetica Neue",Arial,sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 300, 300);
+  const px = g.getImageData(0, 0, 600, 600).data, out = [];
+  for (let y = 0; y < 600; y += gap) for (let x = (y / gap % 2) * gap / 2; x < 600; x += gap)
+    if (px[(y * 600 + Math.round(x)) * 4 + 3] > 128) out.push([x - 300 + (Math.random() - .5) * 9, y - 300 + (Math.random() - .5) * 9]);
+  return out;
+}
+const DIGITS = [...'2027'].map(d => glyph(d, 400, 18));
+
+// the show: [boom time, x, y, radius, type]. One music bar is 1.98 s, so 2027 opens exactly 5 bars after the first burst
+const Y = 11.2;
+const PLAN = [
+  [1.3, 540, 560, 470, 'willow'], [3.3, 285, 620, 320, 'peony'], [3.9, 790, 470, 340, 'chrys'], [4.8, 500, 740, 290, 'peony'],
+  [5.5, 310, 400, 340, 'chrys'], [5.7, 800, 760, 220, 'ring'], [6.5, 720, 430, 370, 'peony'], [7.0, 260, 700, 280, 'chrys'],
+  [7.5, 560, 520, 420, 'willow'], [8.1, 820, 650, 270, 'peony'], [8.4, 240, 440, 280, 'peony'],
+  [Y + 2.6, 190, 1110, 170, 'peony'], [Y + 2.9, 890, 1080, 170, 'peony'], [Y + 3.6, 400, 1130, 180, 'chrys'],
+  [Y + 4.6, 260, 480, 420, 'willow'], [Y + 4.9, 820, 460, 420, 'willow'], [Y + 5.3, 540, 390, 450, 'willow'],
+];
+let SHOW = [];
+function applyOpts() {
+  if (applyOpts.c === opt.c) return;
+  applyOpts.c = opt.c;
+  const { set, digit } = THEMES[opt.c];
+  SHOW = PLAN.map((p, i) => shell(...p, ...set[i % set.length]));
+  DIGITS.forEach((pts, i) => SHOW.push(shell(Y + i * 0.16, 171 + i * 246, 560, 130, 'digit', ...(digit || [[['calcium'], ['titanium'], ['titanium'], ['barium']][i][0], null]), pts)));
+}
+applyOpts();
+
+// ---- syntax colours for the typed code ----
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function tokens(line) {
+  const re = /(\/\/.*$)|("[^"]*")|\b(const|let|for|if|return|function|new|continue)\b|\b(\d+\.?\d*)\b|([A-Za-z_]\w*)(?=\s*\()|([=+\-*/%<>?:!&|]+)/g;
+  const out = []; let last = 0, m;
+  while ((m = re.exec(line))) {
+    if (m.index > last) out.push(['', line.slice(last, m.index)]);
+    out.push([m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : m[4] ? 'n' : m[5] ? 'f' : 'o', m[0]]);
+    last = re.lastIndex;
+  }
+  if (last < line.length) out.push(['', line.slice(last)]);
+  return out;
+}
+const FS = 21, LH = 30, LINES = SRC.split('\n'), TOTAL = SRC.length;
+const TOK = LINES.map(tokens);
+const STARTS = []; { let s = 0; for (const l of LINES) { STARTS.push(s); s += l.length + 1; } }
+
+// ---- timeline (seconds), locked to the music ----
+const TL = { code: 0.5, run: 12.56 };   // one more music bar (1.98 s) than before, so the code has time
+TL.cmd = 9.2;                  // node fireworks.js
+TL.log = 9.6;                   // shells get armed one by one
+TL.count = TL.run - 1.98;       // 3, 2, 1: one bar, a third each
+TL.cps = TOTAL / (TL.cmd - 0.25 - TL.code);
+TL.msg = TL.run + Y + 1.2;
+TL.end = TL.run + Y + 9.4;
+
+const typeText = (s, t0, cps, t) => s.slice(0, Math.max(0, Math.floor((t - t0) * cps)));
+const clamp = x => Math.max(0, Math.min(1, x));
+const lineAt = n => { let li = 0; while (li + 1 < LINES.length && STARTS[li + 1] <= n) li++; return li; };
+const VIEW_H = 940;
+const scrollFor = li => Math.max(0, 18 + (li + 1) * LH - VIEW_H + 90);
+const octx = $('ov').getContext('2d');
+$('ov').width = $('cv').width; $('ov').height = $('cv').height;
+function render(t) {
+  camera(SHOW, t - TL.run, draw);
+  if (exporting) return;                    // the video draws the same overlay onto its own canvas
+  const k = $('ov').width / 1080;
+  octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, $('ov').width, $('ov').height); octx.setTransform(k, 0, 0, k, 0, 0);
+  drawOverlay(octx, t);
+}
+
+// fit the stage in the space above the maker box, so the box never hides the message
+function fit() {
+  const w = $('wrap').clientWidth, h = $('wrap').clientHeight;  // not innerWidth: mobile grows it to fit the 1080px stage
+  const mk = $('maker');
+  const below = document.body.classList.contains('rec') ? 0 : mk.classList.contains('min') ? 64 : mk.offsetHeight + 20;
+  const avail = Math.max(200, h - below);
+  const s = Math.min(w / 1080, avail / 1920);
+  $('stage').style.top = avail / 2 + 'px';
+  $('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener('resize', fit);
+
+let start = performance.now(), frozen = null, exporting = false;
+function loop(now) { if (frozen === null && !exporting) render((now - start) / 1000); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+const replay = () => { frozen = null; start = performance.now(); };
+
+window.__x = { TL, play: replay, seek(t) { frozen = t; render(t); } };
+
+// ---- terminal, countdown and message: one drawing used by the live page and the video ----
+const MONO = 'Menlo, Consolas, "DejaVu Sans Mono", monospace';
+const TOKCOL = { '': '#86f7a4', k: '#ff4040', f: '#2dff6a', s: '#ffffff', n: '#e2ffe9', c: '#3f9c5c', o: '#58c97c' };
+const JUNK = [...'०१२३४५६७८९#$%&@!?<>/{}01'];
+const rnd = (a, b = 0) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+// text that starts as noise and locks in letter by letter
+const decode = (txt, p, t) => [...txt].map((c, i, a) => c === ' ' || i / a.length < p * 1.35 - 0.35 ? c : JUNK[Math.floor(rnd(i, Math.floor(t * 18)) * JUNK.length)]).join('');
+function drawOverlay(o, t) {
+  o.textBaseline = 'alphabetic'; o.textAlign = 'left'; o.globalAlpha = 1;
+  const gone = t - TL.run;                  // after launch the letters drop out of the terminal like rain
+  if (gone < 1.1) {
+    // whole lines slide in one by one, scroll is continuous
+    const a = clamp(1 - gone / 0.35), lf = clamp((t - TL.code) / (TL.cmd - 0.25 - TL.code)) * (LINES.length + 1), li = Math.min(LINES.length - 1, Math.floor(lf)), fr = lf >= LINES.length ? 1 : lf - li, n = t < TL.code ? 0 : STARTS[li] + LINES[li].length + 1, sc = scrollFor(Math.min(lf, LINES.length) - 1);
+    o.globalAlpha = a;
+    // hacker window: black glass, glowing hairline, corner brackets, scanlines, status bar
+    o.fillStyle = 'rgba(0,3,1,.93)'; o.fillRect(36, 200, 1008, 1250);
+    o.shadowColor = '#2dff6a'; o.shadowBlur = 24; o.strokeStyle = 'rgba(45,255,106,.55)'; o.lineWidth = 1.5; o.strokeRect(36, 200, 1008, 1250); o.shadowBlur = 0;
+    o.strokeStyle = '#2dff6a'; o.lineWidth = 4;
+    for (const [x, y, dx, dy] of [[30, 194, 1, 1], [1050, 194, -1, 1], [30, 1456, 1, -1], [1050, 1456, -1, -1]]) { o.beginPath(); o.moveTo(x + dx * 46, y); o.lineTo(x, y); o.lineTo(x, y + dy * 46); o.stroke(); }
+    o.fillStyle = '#050b07'; o.fillRect(37, 201, 1006, 48);
+    o.fillStyle = 'rgba(45,255,106,.35)'; o.fillRect(37, 249, 1006, 1);
+    o.font = `700 24px ${MONO}`; o.fillStyle = '#2dff6a'; o.fillText('┌──(root㉿2027)-[~/fireworks]', 56, 233);
+    o.textAlign = 'right'; o.fillStyle = Math.floor(t * 2) % 2 ? '#ff3030' : '#7a1515'; o.fillText('● REC', 1022, 233);
+    o.fillStyle = '#3f9c5c'; o.font = `20px ${MONO}`; o.fillText(`ssh 10.20.27.1  ·  ${LINES.length} lines`, 920, 233); o.textAlign = 'left';
+    o.strokeStyle = 'rgba(45,255,106,.3)'; o.lineWidth = 1; o.setLineDash([6, 6]); o.beginPath(); o.moveTo(36, 1200); o.lineTo(1044, 1200); o.stroke(); o.setLineDash([]);
+    o.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 251; y < 1450; y += 4) o.fillRect(37, y, 1006, 2);
+    o.shadowColor = 'rgba(45,255,106,.7)'; o.shadowBlur = 8;
+    // code
+    o.save(); if (gone < 0) { o.beginPath(); o.rect(38, 252, 1004, VIEW_H); o.clip(); }
+    o.font = `${FS}px ${MONO}`;
+    const cw = o.measureText('M').width;
+    for (let i = 0; i <= Math.min(LINES.length - 1, Math.ceil(lf)); i++) {
+      const fi = gone < 0 ? clamp(lf - i) : 1;
+      const y = 258 + (i + 1) * LH - sc + (1 - fi) * 22;
+      o.globalAlpha = a * fi;
+      if (y < 245 || y > 252 + VIEW_H + 30) continue;
+      if (gone < 0) { o.fillStyle = '#1f6b3a'; o.textAlign = 'right'; o.fillText(String(i + 1), 92, y); o.textAlign = 'left'; }
+      let x = 112, left = Infinity;
+      for (const [c, txt] of TOK[i]) {
+        if (left <= 0) break;
+        const part = txt.slice(0, left); left -= part.length; o.fillStyle = TOKCOL[c];
+        if (gone < 0) { o.fillText(part, x, y); x += part.length * cw; }
+        else for (const ch of part) {
+          if (ch !== ' ') { const r = rnd(x, i); o.globalAlpha = clamp(1.1 - gone * (0.9 + r * 0.5)); o.fillText(ch, x, y + gone * gone * (500 + r * 1500)); }
+          x += cw;
+        }
+      }
+      if (false) { o.fillStyle = '#2dff6a'; o.fillRect(x + 1, y - 19, 12, 24); }
+    }
+    o.restore();
+    // log: the real list of shells in this show
+    o.globalAlpha = a; o.font = `22px ${MONO}`;
+    if (t >= TL.cmd) { o.fillStyle = '#ff4040'; o.fillText('root@2027:~#', 58, 1238); o.fillStyle = '#e2ffe9'; o.fillText(typeText('node fireworks.js', TL.cmd, 40, t), 58 + 13 * cw * 22 / FS, 1238); }
+    const m = Math.min(SHOW.length, Math.floor((t - TL.log) * 24)), at = Math.max(0, m - 6);
+    for (let i = at; i < m; i++) {
+      const s = SHOW[i], y = 1270 + (i - at) * 29, salt = Object.keys(SALT).find(k => SALT[k] === s.c1);
+      o.fillStyle = '#2dff6a'; o.fillText('[ARMED]', 58, y); o.fillStyle = '#86f7a4';
+      o.fillText(`shell ${String(i + 1).padStart(2, '0')}/${SHOW.length}  ${s.type.padEnd(7)} ${salt.padEnd(10)} stars ${s.v.length}`, 58 + 8 * cw * 22 / FS, y);
+    }
+    o.shadowBlur = 0;
+  }
+  // countdown
+  if (t >= TL.count && t < TL.run) {
+    const p = (t - TL.count) / 0.66, n = String(3 - Math.floor(p)), q = p % 1, jit = 0;
+    const fin = clamp((t - TL.count) / 0.25); o.globalAlpha = 0.72 * fin; o.fillStyle = '#000'; o.fillRect(0, 0, 1080, 1920);
+    o.textAlign = 'center'; o.font = `700 680px ${MONO}`;
+    o.globalAlpha = clamp(q * 5) * clamp((1 - q) * 6); o.fillStyle = '#ff2424'; o.shadowColor = '#ff0000'; o.shadowBlur = 60; o.fillText(n, 540 + jit, 1010); o.shadowBlur = 0;
+    o.globalAlpha = fin; o.font = `700 40px ${MONO}`; o.fillText('LAUNCH SEQUENCE', 540, 1120);
+  }
+  // message
+  if (t >= TL.msg) {
+    const [a, b] = MSGS[opt.m].full(opt.name).map(x => x.toUpperCase()), ui = THEMES[opt.c].ui, p = (t - TL.msg) / 0.9;
+    o.textAlign = 'center'; o.globalAlpha = clamp(p * 4);
+    const line = (txt, max, y, col, p) => {
+      o.font = `700 100px ${MONO}`; const size = Math.min(max, 100 * 960 / o.measureText(txt).width);
+      o.font = `700 ${size}px ${MONO}`; o.lineJoin = 'round'; o.lineWidth = 10; o.strokeStyle = 'rgba(0,0,0,.75)';
+      const d = decode(txt, clamp(p), t); o.strokeText(d, 540, y);
+      o.fillStyle = col; o.shadowColor = col; o.shadowBlur = 30; o.fillText(d, 540, y); o.shadowBlur = 0;
+    };
+    line(a, b ? 74 : 104, b ? 905 : 930, ui[0], p);
+    if (b && p > 0.35) line(b, 140, 1035, ui[1], p - 0.35);
+  }
+  o.globalAlpha = 1; o.textAlign = 'left';
+}
+function pickMime() {
+ const list = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+  return list.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+}
+// MediaRecorder: no duration on Android (WhatsApp shows 1 s) and crashes with music on iPhone,
+// so wherever WebCodecs exists encode frame by frame into a real mp4; MediaRecorder is only the fallback.
+async function exportWebCodecs(onProgress) {
+  const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/+esm');
+  const W = 720, H = 1280, FPS = 30;
+  let config = null;
+  for (const codec of ['avc1.4d0028', 'avc1.42e028', 'avc1.42001f']) {
+    const c = { codec, width: W, height: H, bitrate: 3.5e6, framerate: FPS };
+    if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; }
+  }
+  if (!config) return null;
+  let err = null;
+  // audio must be AAC: Opus in mp4 plays silent on iPhone/WhatsApp. No AAC encoder -> MediaRecorder records the sound instead
+  let aconf = null, abuf = null;
+  {
+    if (!window.AudioEncoder) return null;
+    for (const c of [{ codec: 'mp4a.40.2', sampleRate: 44100, numberOfChannels: 2, bitrate: 128000 }, { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }])
+      if ((await AudioEncoder.isConfigSupported(c).catch(() => ({})))?.supported) { aconf = c; break; }
+    if (!aconf) return null;
+    abuf = await musicBuffer(aconf.sampleRate);
+  }
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H },
+    ...(aconf && { audio: { codec: 'aac', numberOfChannels: 2, sampleRate: aconf.sampleRate } }), fastStart: 'in-memory' });
+  if (aconf) {
+    exportAac = await encodeAac(abuf, aconf, muxer);
+  }
+  const enc = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: e => { err = e; } });
+  enc.configure(config);
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const o = out.getContext('2d');
+  exporting = true;
+  try {
+    const n = Math.ceil((TL.end + 0.2) * FPS);
+    for (let i = 0; i <= n; i++) {
+      if (err) throw err;
+      const t = i / FPS;
+      render(t, true);
+      o.fillStyle = '#000'; o.fillRect(0, 0, W, H);
+      o.drawImage($('cv'), 0, 0, W, H);
+      o.save(); o.scale(W / 1080, H / 1920); drawOverlay(o, t); o.restore();
+      const f = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      enc.encode(f, { keyFrame: i % 60 === 0 }); f.close();
+      onProgress(Math.min(1, i / n));
+      // each queued frame holds ~3.7 MB; phones encode slower than we draw, so wait for the queue or the tab runs out of memory
+      while (enc.encodeQueueSize > 2) { if (err) throw err; await new Promise(r => setTimeout(r, 4)); }
+      if (i % 10 === 0) await new Promise(r => setTimeout(r, 0));
+    }
+    await enc.flush(); if (err) throw err;
+    muxer.finalize(); exportInfo = 'a' + (aconf ? ` + aac${exportAac.adts ? ' adts' : ''} d${exportAac.desc}` : '');
+    return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+  } finally { exporting = false; enc.state !== 'closed' && enc.close(); replay(); }
+}
+let exportInfo = '', exportAac = null;
+// Safari's AAC encoder can leave out the decoder config (AudioSpecificConfig) or wrap frames in ADTS headers;
+// either way the mp4 plays silent. Strip ADTS and always give the muxer a valid config.
+async function encodeAac(abuf, aconf, muxer) {
+  const rate = aconf.sampleRate, idx = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].indexOf(rate);
+  const asc = new Uint8Array([(2 << 3) | (idx >> 1), ((idx & 1) << 7) | (2 << 3)]);   // AAC-LC, stereo
+  const info = { adts: false, desc: false, chunks: 0 }; let first = true, err = null;
+  const aenc = new AudioEncoder({ error: e => { err = e; }, output: (ch, meta) => {
+    let b = new Uint8Array(ch.byteLength); ch.copyTo(b);
+    if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) { info.adts = true; b = b.subarray(b[1] & 1 ? 7 : 9); }
+    let m;
+    if (first) {
+      // Safari hands over Apple's full esds "magic cookie" here, not a bare AudioSpecificConfig; nested again by
+      // the muxer it is undecodable. We encode plain AAC-LC stereo, so our own 2-byte config is always right.
+      first = false; info.desc = meta?.decoderConfig?.description?.byteLength || 0;
+      m = { decoderConfig: { codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: 2, description: asc } };
+    }
+    info.chunks++;
+    muxer.addAudioChunkRaw(b, ch.type, ch.timestamp, ch.duration || Math.round(1024e6 / rate), m);
+  } });
+  aenc.configure(aconf);
+  const L = abuf.getChannelData(0), R = abuf.numberOfChannels > 1 ? abuf.getChannelData(1) : L, N = 1024;
+  for (let i = 0; i < L.length; i += N) {
+    const n = Math.min(N, L.length - i), d = new Float32Array(n * 2);
+    d.set(L.subarray(i, i + n)); d.set(R.subarray(i, i + n), n);
+    const a = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / rate), data: d });
+    aenc.encode(a); a.close();
+  }
+  await aenc.flush(); aenc.close();
+  if (err) throw err;
+  return info;
+}
+async function exportVideo(onProgress) {
+  if (window.VideoEncoder && window.VideoFrame) {
+    try { const b = await exportWebCodecs(onProgress); if (b) return b; } catch (e) { console.warn('WebCodecs export failed, using MediaRecorder', e); }
+  }
+  const ac = audioCtx();
+  const dest = ac && ac.createMediaStreamDestination();
+  if (ac) await musicBuffer(ac.sampleRate);   // decode first so sound and picture start together
+  return new Promise((resolve, reject) => {
+    const mime = pickMime();
+    if (!mime) return reject(new Error('This browser cannot record video.'));
+    const out = document.createElement('canvas'); out.width = 720; out.height = 1280;
+    const o = out.getContext('2d');
+    // Safari drops an audio track added to a canvas stream later, so build one stream with both tracks
+    const stream = new MediaStream([...out.captureStream(30).getVideoTracks(), ...(dest ? dest.stream.getAudioTracks() : [])]);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5e6 });
+    exportInfo = 'b ' + mime.split(';')[0] + (dest ? ' + sound' : '');
+    const chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => { exporting = false; stopMusic(); replay(); resolve(new Blob(chunks, { type: mime.split(';')[0] })); };
+    exporting = true;
+    const t0 = performance.now();
+    rec.start();   // one blob: Safari's chunked mp4 can lose the sound
+    if (dest) playMusic(dest);
+    (function step(now) {
+      const t = (now - t0) / 1000;
+      render(t);
+      o.fillStyle = '#000'; o.fillRect(0, 0, 720, 1280);
+      o.drawImage($('cv'), 0, 0, 720, 1280);
+      o.save(); o.scale(720 / 1080, 1280 / 1920); drawOverlay(o, t); o.restore();
+      onProgress(Math.min(1, t / TL.end));
+      if (t < TL.end + 0.2) requestAnimationFrame(step); else rec.stop();
+    })(t0);
+  });
+}
+
+// ---- sound: firework booms plus a tune, mixed once into one buffer for both live play and the video ----
+const DUR = TL.end + 0.4;
+// thump on launch, boom just after the flash (sound is slower than light), crackle for shells with embers.
+// Written straight into samples: the same thing with ~1000 WebAudio nodes took about 15 s to mix.
+function fireworkSounds(rate) {
+  const L = new Float32Array(Math.ceil(DUR * rate)), R = new Float32Array(L.length);
+  const hit = (when, freq, dur, vol, pan, crackle) => {
+    const i0 = Math.round(when * rate), n = Math.round(dur * rate), p = (Math.max(-1, Math.min(1, pan)) + 1) * Math.PI / 4;
+    const l = Math.cos(p), r = Math.sin(p); let y1 = 0, y2 = 0, prev = 0;
+    for (let i = 0; i < n && i0 + i < L.length; i++) {
+      const q = i / n, x = Math.random() * 2 - 1; let v;
+      if (crackle) { v = (x - prev) * 0.6; prev = x; }
+      else { const k = 1 - Math.exp(-6.283 * freq * 5 ** -q / rate); y1 += k * (x - y1); y2 += k * (y1 - y2); v = y2 * 3; }
+      v *= vol * Math.exp(-9 * q); L[i0 + i] += v * l; R[i0 + i] += v * r;
+    }
+  };
+  for (const s of SHOW) {
+    const pan = (s.x - 540) / 700, b = TL.run + s.boom + 0.12;
+    hit(TL.run + Math.max(0, s.up), 220, 0.35, 0.4, pan);
+    hit(b, 1400, 0.12, 0.6, pan); hit(b, 260, 1.6, 1.5, pan);
+    if (s.T.gap) for (let i = 0; i < 60; i++)
+      hit(b + 0.7 + Math.random() * s.T.life * 0.7, 0, 0.03, 0.05 + Math.random() * 0.1, pan + Math.random() * 0.4 - 0.2, true);
+  }
+  return [L, R];
+}
+async function mix(song, rate) {
+  const ac = new OfflineAudioContext(2, Math.ceil(DUR * rate), rate);
+  const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+  const fx = ac.createGain(); fx.gain.value = song ? 0.55 : 1; fx.connect(comp);
+  const fb = ac.createBuffer(2, Math.ceil(DUR * rate), rate), fs = ac.createBufferSource();
+  fireworkSounds(rate).forEach((d, i) => fb.getChannelData(i).set(d));
+  fs.buffer = fb; fs.connect(fx); fs.start(0);
+  if (song) {
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = song; s.loop = true;
+    g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(0.8, 0.05);
+    g.gain.setValueAtTime(0.8, DUR - 2.2); g.gain.linearRampToValueAtTime(0, DUR - 0.2);
+    s.connect(g).connect(comp); s.start(0);
+  }
+  const out = await ac.startRendering();
+  let peak = 0; for (let c = 0; c < 2; c++) for (const v of out.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+  if (peak > 0) for (let c = 0; c < 2; c++) { const d = out.getChannelData(c), k = 0.85 / peak; for (let i = 0; i < d.length; i++) d[i] *= k; }
+  return out;
+}
+const MUSIC = [{ k: 'auld', label: 'Auld Lang Syne', src: 'auld-lang-syne' }, { k: 'drop', label: 'Midnight Drop', src: 'midnight-drop' }, { k: 'dhol', label: 'Desi Dhol', src: 'desi-dhol' }, { k: 'mp3', label: '+ MP3' }, { k: 'none', label: 'Fireworks only' }];
+// Vercel serves the page without a trailing slash, so the folder has to be spelled out there
+const BASE = location.pathname.startsWith('/newyear-demo') ? '/newyear-demo/' : './';
+const songFile = k => fetch(BASE + 'music/' + MUSIC.find(x => x.k === k).src + '.mp3').then(r => { if (!r.ok) throw new Error('The song did not load.'); return r.arrayBuffer(); }).then(b => new OfflineAudioContext(2, 1, 44100).decodeAudioData(b));
+let music = NAME ? 'none' : MUSIC.some(x => x.src && x.k === params.get('s')) ? params.get('s') : 'drop', userMp3 = null, userMp3Name = '';
+const musicCache = {};
+function musicBuffer(rate = 44100) {
+  const key = music + rate + (music === 'mp3' ? userMp3Name : '');
+  if (musicCache[key]) return musicCache[key];
+  const p = (music === 'none' ? Promise.resolve(null) : music === 'mp3' ? Promise.resolve(userMp3) : songFile(music)).then(b => mix(b, rate));
+  p.catch(() => delete musicCache[key]);
+  return musicCache[key] = p;
+}
+// The file is only decoded in this browser tab; it is never uploaded anywhere.
+async function readMp3(file) {
+  if (!/\.mp3$/i.test(file.name)) throw new Error('Only .mp3 files are allowed.');
+  if (file.type && !/^audio\/(mpeg|mp3)$/i.test(file.type)) throw new Error('That is not an MP3 file.');
+  if (file.size > 15e6) throw new Error('MP3 must be under 15 MB.');
+  const head = new Uint8Array(await file.slice(0, 3).arrayBuffer());
+  const id3 = head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33, sync = head[0] === 0xff && (head[1] & 0xe0) === 0xe0;
+  if (!id3 && !sync) throw new Error('That is not a real MP3 file.');
+  try { return await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await file.arrayBuffer()); }
+  catch { throw new Error('Could not read this MP3.'); }
+}
+let actx = null, playing = null;
+function audioCtx() {
+  // no navigator.audioSession 'playback' here: it may silence what MediaRecorder captures on iPhone
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  actx.resume(); return actx;
+}
+function stopMusic() { if (playing) { try { playing.stop(); } catch {} playing = null; } }
+async function playMusic(dest) {        // starts with the animation; dest = extra output (recording stream)
+  stopMusic();
+  const ac = audioCtx(), mine = playMusic.id = {}, buf = await musicBuffer(ac.sampleRate);
+  if (mine !== playMusic.id) return;         // another song was tapped while this one loaded
+  const s = ac.createBufferSource(); s.buffer = buf; s.connect(ac.destination); if (dest) s.connect(dest);
+  if (!exporting) replay();
+  s.start(); playing = s;
+}
+const playAll = () => { if (!exporting) playMusic().catch(e => { replay(); if ($('mo')) { $('mo').innerHTML = '<div class="note err"></div>'; $('mo').firstChild.textContent = e.message; } }); };
+$('replay').onclick = playAll;
+// R = replay with sound, for recording with #rec where the buttons are hidden
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT/.test(e.target.tagName)) playAll(); });
+if (NAME) $('wrap').onclick = playAll;
+
+// ---- maker UI ----
+const maker = $('maker'), pill = $('pill');
+pill.onclick = () => maker.classList.remove('min');
+const linkFor = () => {
+  const q = new URLSearchParams({ t: opt.name });
+  if (opt.c !== 'matrix') q.set('c', opt.c);
+  if (opt.m) q.set('m', MSGS[opt.m].k);
+  if (music !== 'mp3' && music !== 'none') q.set('s', music);
+  return location.origin + location.pathname + '?' + q;
+};
+let videoFile = null;
+function makerUI() {
+  const sw = Object.entries(THEMES).map(([k, p]) => `<button type="button" class="sw${k === opt.c ? ' on' : ''}" data-c="${k}" title="${k}" aria-label="${k} colours" style="background:linear-gradient(135deg,${p.sw})"></button>`).join('');
+  const sel = MSGS.map((m, i) => `<option value="${i}"${i === opt.m ? ' selected' : ''}>${m.short}</option>`).join('');
+  const chips = MUSIC.map(x => `<button type="button" class="chip${x.k === music ? ' on' : ''}" data-k="${x.k}">${x.k === 'mp3' && userMp3Name ? esc(userMp3Name) : x.label}</button>`).join('');
+  const inApp = /Instagram|FBAN|FBAV|FB_IAB|Line\//.test(navigator.userAgent);
+  maker.innerHTML = `<div class="hd"><b>Make your New Year video</b><button type="button" class="x">Hide</button></div>
+    ${inApp ? '<div class="note err" style="margin:0 0 8px">You are inside the Instagram browser. Tap the ⋯ menu and choose Open in Chrome (or Safari) to make and send the video.</div>' : ''}
+    <div class="row" style="margin-top:0"><input id="mn" maxlength="16" placeholder="Name (friend, family, you)" autocomplete="off" value="${esc(opt.name)}"></div>
+    <div class="row"><select id="ms" aria-label="Message">${sel}</select><div class="sws">${sw}</div></div>
+    <div class="row"><div class="chips">${chips}</div></div>
+    <input type="file" id="mf" accept=".mp3,audio/mpeg" hidden>
+    <div class="row"><button type="button" class="btn ghost" id="mk">Get link</button><button type="button" class="btn" id="mv">Make video</button></div>
+    <div id="mo"></div>`;
+  maker.querySelector('.x').onclick = () => maker.classList.add('min');
+  const setChip = () => maker.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.k === music));
+  maker.querySelectorAll('.chip').forEach(c => c.onclick = () => {
+    if (exporting) return;
+    if (c.dataset.k === 'mp3') return $('mf').click();
+    music = c.dataset.k; setChip(); videoFile = null; playAll();
+  });
+  $('mf').onchange = async () => {
+    const f = $('mf').files[0]; $('mf').value = '';
+    if (!f) return;
+    try {
+      userMp3 = await readMp3(f); userMp3Name = f.name.replace(/\.mp3$/i, '').slice(0, 12);
+      music = 'mp3'; videoFile = null;
+      const c = maker.querySelector('.chip[data-k="mp3"]'); c.textContent = userMp3Name; setChip();
+      playAll();
+    } catch (e) {
+      $('mo').innerHTML = '<div class="note err"></div>'; $('mo').firstChild.textContent = e.message;
+    }
+  };
+  maker.querySelectorAll('.sw').forEach(b => b.onclick = () => {
+    opt.c = b.dataset.c; maker.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === b)); applyOpts(); videoFile = null; replay(); stopMusic();
+  });
+  $('ms').onchange = () => { opt.m = +$('ms').value; applyOpts(); replay(); videoFile = null; };
+  $('mn').oninput = () => { opt.name = cap(clean($('mn').value)); applyOpts(); videoFile = null; };
+  const needName = () => { if (opt.name) return true; $('mn').focus(); $('mn').placeholder = 'Type a name first'; return false; };
+  $('mk').onclick = () => {
+    if (!needName()) return;
+    const url = linkFor(), text = 'I launched a New Year firework for you: ' + url;
+    $('mo').innerHTML = '<div class="url"></div><div class="row"><button type="button" class="btn ghost" id="mc">Copy link</button><a class="btn" id="mw" target="_blank" rel="noopener">Send on WhatsApp</a></div>';
+    $('mo').querySelector('.url').textContent = url;
+    $('mw').href = 'https://wa.me/?text=' + encodeURIComponent(text);
+    $('mc').onclick = () => navigator.clipboard.writeText(url).then(() => { $('mc').textContent = 'Copied'; });
+  };
+  $('mv').onclick = async () => {
+    if (!needName() || exporting) return;
+    $('mo').innerHTML = '<div class="bar2"><i id="mpb"></i></div><div class="note" id="mp">Making your video. Keep this tab open.</div>';
+    playMusic.id = null; stopMusic(); $('mv').disabled = true;
+    try {
+      const blob = videoFile ? null : await exportVideo(p => { $('mpb').style.width = p * 100 + '%'; $('mp').textContent = p < 1 ? `Making your video ${Math.round(p * 100)}%. Keep this tab open.` : 'Finishing the file...'; });
+      if (blob) {
+        const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+        videoFile = new File([blob], `${opt.name.replace(/\s+/g, '-')}-${MSGS[opt.m].k}.${ext}`, { type: blob.type });
+      }
+      const url = URL.createObjectURL(videoFile);
+      const canShare = navigator.canShare && navigator.canShare({ files: [videoFile] });
+      $('mo').innerHTML = `<div class="row"><a class="btn ghost" id="md" download="${esc(videoFile.name)}" href="${url}">Download video</a>${canShare ? '<button type="button" class="btn" id="mw2">Send video</button>' : ''}</div>
+        <div class="note">${videoFile.type.includes('webm') ? 'Saved as .webm (this browser cannot make .mp4). WhatsApp may not play it. Open this page in Chrome or Safari for an .mp4.'
+          : canShare ? 'Your video is ready. Tap Send video, then pick WhatsApp.' : 'Your video is ready. This browser cannot send videos directly: download it, then send it from your gallery on WhatsApp.'}${params.has('debug') ? ` [${exportInfo}]` : ''}</div>`;
+      // files only: with text added, WhatsApp on Android often sends just the text
+      if (canShare) $('mw2').onclick = () => navigator.share({ files: [videoFile] }).catch(() => {});
+    } catch (e) {
+      $('mo').innerHTML = '<div class="note err"></div>'; $('mo').firstChild.textContent = 'Could not make the video here: ' + e.message + ' Send the link instead.';
+    }
+    $('mv').disabled = false;
+  };
+}
+if (params.get('t') && opt.name) {
+  // someone opened a link made for them
+  maker.innerHTML = `<div class="row" style="margin-top:0"><button type="button" class="btn" id="ps">Play with sound</button><a class="btn ghost" href="${location.pathname}">Make yours</a></div>`;
+  $('ps').onclick = playAll;
+} else {
+  makerUI();
+}
+new ResizeObserver(fit).observe($('maker')); fit();
+if (location.hash.includes('end')) __x.seek(TL.msg + 4.4);
+</script>
+</body>
+</html>

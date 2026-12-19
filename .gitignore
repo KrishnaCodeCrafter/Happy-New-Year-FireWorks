@@ -1,0 +1,11 @@
+# Dev-only files: kept on this machine, not pushed to GitHub.
+# The site runs without any of them.
+docs/
+tests/
+Page-Source.txt
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
